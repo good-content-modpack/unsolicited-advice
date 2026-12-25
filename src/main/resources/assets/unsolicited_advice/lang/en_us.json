@@ -1,0 +1,7 @@
+{
+  "entity.unsolicited_advice.representative": "Advertising Representative",
+  "item.unsolicited_advice.circular": "Unsolicited Advice",
+  "block.unsolicited_advice.no_soliciting": "No Soliciting",
+  "unsolicited_advice.radius": "Stops advertising visits within 64 blocks.",
+  "unsolicited_advice.law": "Enforced entirely by professional courtesy."
+}

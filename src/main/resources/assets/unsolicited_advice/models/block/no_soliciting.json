@@ -1,0 +1,10 @@
+{
+  "parent":"minecraft:block/block",
+  "textures":{"face":"unsolicited_advice:block/no_soliciting","particle":"minecraft:block/oak_planks"},
+  "elements":[
+    {"from":[7,0,7],"to":[9,7,9],"faces":{
+      "north":{"texture":"#particle"},"south":{"texture":"#particle"},"east":{"texture":"#particle"},"west":{"texture":"#particle"},"down":{"texture":"#particle"}}},
+    {"from":[0,4,6],"to":[16,16,7],"faces":{
+      "north":{"texture":"#face","uv":[0,0,16,12]},"south":{"texture":"#particle"},"east":{"texture":"#particle"},"west":{"texture":"#particle"},"up":{"texture":"#particle"},"down":{"texture":"#particle"}}}
+  ]
+}

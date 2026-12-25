@@ -1,0 +1,6 @@
+{
+  "type":"minecraft:crafting_shaped",
+  "pattern":["S","P"],
+  "key":{"S":{"tag":"minecraft:signs"},"P":{"item":"minecraft:stick"}},
+  "result":{"item":"unsolicited_advice:no_soliciting"}
+}
