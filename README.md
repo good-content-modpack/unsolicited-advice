@@ -2,6 +2,12 @@
 
 Forge 1.20.1 / Java 17. No campaign, shared machine or settlement blame; correspondence follows personal events. T1/T2/T4 have 12/80/8 cases respectively in `Circular.java`. The 60 utility referrals are split evenly over five Spiritmongers. They use personal pickup, placement, crafting, eating or smelting events (separate actions, not stack sizes). They share the usual cooldown and never influence stock. Representatives do not trade. The two stairs follow-ups are variants. `Incidents.java` watches provider events, inventory interactions and damage. It does not know a player's intentions: e.g. an onion is a joke, the container count is measured. Dispatch expires after two minutes of failed attempts. No queued catch-up after logout. The runner recoils instead of moving the player.
 
+## Outstanding Action Items
+
+After Scout Your Spawn finalizes a player's first kit and releases them from spectator mode, give them one ordinary Create clipboard with seven unchecked entries sampled without replacement from [100 teasers](authoring/clipboard-sources.md). Other players can draw overlapping lists. Edit it normally or craft it alone to clear it. No objectives are tracked. No retroactive login grants. A full inventory delays delivery; a separate Lineage receipt prevents replacement after disposal, death, reconnect or succession. As with other cross-save grants, a crash between receipt commit and inventory save can lose the item rather than duplicate it.
+
+Set `starterClipboard = false` in `serverconfig/unsolicited_advice-server.toml` to disable issuance independently of visits. Existing clipboards remain usable. Check two fresh players through actual kit selection, an inventory-full start, editing, clearing, reconnect, death and a successor generation before claiming live qualification.
+
 ## Build and proofread
 
 From this checkout, supply `BC_CUSTOM_MOD_JAR_DIR` pointing at the matching provider jars (or build the sibling providers in `build.gradle.kts`), then `./gradlew verifyFast stageRuntimeJar`. Use only `build/libs/unsolicited-advice-0.1.0.jar` for a future approved deployment. `authoring/art.py` regenerates the sprites with Pillow. Print the text and advertiser colours without launching Minecraft:

@@ -9,7 +9,7 @@ repositories {
 }
 minecraft { mappings("official", "1.20.1") }
 val providersDir = providers.environmentVariable("BC_CUSTOM_MOD_JAR_DIR").orNull
-val sources = listOf("create-heat-pipes-and-coolant-loops-0.1.0", "lineage-world-succession-and-inheritance-0.1.0",
+val sources = listOf("scout-your-spawn-1.0.0", "create-heat-pipes-and-coolant-loops-0.1.0", "lineage-world-succession-and-inheritance-0.1.0",
     "pillager-scouts-and-hunting-parties-0.5.4", "deaths-door-injuries-and-treatment-1.0.0", "diet-nutrition-and-metabolism-0.1.1",
     "tinkers-construct-part-affixes-and-reforging-1.0.0", "depth-scaled-cave-encounters-0.2.1",
     "timed-dimensional-expeditions-1.0.0", "ore-deposits-and-surface-samples-0.3.0")
@@ -20,6 +20,7 @@ dependencies {
         file("$base/$name.jar").also { require(it.isFile) { "Missing provider: $it" } }
     }))
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
+    compileOnly(fg.deobf("curse.maven:create-328085:7178761"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
 }
 tasks.test {

@@ -40,11 +40,13 @@ public final class Advice {
     static final RegistryObject<EntityType<Runner>> RUNNER = ENTITIES.register("representative", () ->
         EntityType.Builder.of(Runner::new, MobCategory.MISC).sized(.6f, 1.95f).noSave().noSummon()
             .build(id("representative").toString()));
-    static final ForgeConfigSpec.BooleanValue ENABLED;
+    static final ForgeConfigSpec.BooleanValue ENABLED, STARTER_CLIPBOARD;
     private static final ForgeConfigSpec CONFIG;
     static {
         var builder = new ForgeConfigSpec.Builder();
         ENABLED = builder.comment("Disable visits without removing existing signs or correspondence.").define("visits", true);
+        STARTER_CLIPBOARD = builder.comment("Issue a reusable Create clipboard after initial spawn selection, independently of visits.")
+            .define("starterClipboard", true);
         CONFIG = builder.build();
     }
 
@@ -63,6 +65,7 @@ public final class Advice {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, CONFIG);
         MinecraftForge.EVENT_BUS.register(Visits.class);
         MinecraftForge.EVENT_BUS.register(Incidents.class);
+        MinecraftForge.EVENT_BUS.register(StarterClipboard.class);
     }
 
     static ItemStack print(Circular edition, int count, int boxes) {
