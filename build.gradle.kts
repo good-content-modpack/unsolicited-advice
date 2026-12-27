@@ -1,3 +1,7 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
 plugins { id("net.minecraftforge.gradle") version "6.0.54" }
 group = "com.goodcontent"
 version = "0.1.0"
@@ -13,27 +17,49 @@ val sources = listOf("scout-your-spawn-1.0.0", "create-heat-pipes-and-coolant-lo
     "pillager-scouts-and-hunting-parties-0.5.4", "deaths-door-injuries-and-treatment-1.0.0", "diet-nutrition-and-metabolism-0.1.1",
     "tinkers-construct-part-affixes-and-reforging-1.0.0", "depth-scaled-cave-encounters-0.2.1",
     "timed-dimensional-expeditions-1.0.0", "ore-deposits-and-surface-samples-0.3.0")
-dependencies {
-    minecraft("net.minecraftforge:forge:1.20.1-47.4.29")
-    compileOnly(files(sources.map { name ->
+val providerFiles = providers.provider {
+    sources.map { name ->
         val base = providersDir ?: "../${name.substringBeforeLast('-')}/build/libs"
         file("$base/$name.jar").also { require(it.isFile) { "Missing provider: $it" } }
-    }))
+    }
+}
+dependencies {
+    minecraft("net.minecraftforge:forge:1.20.1-47.4.29")
+    compileOnly(files(providerFiles))
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
     compileOnly(fg.deobf("curse.maven:create-328085:7178761"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
 }
+sourceSets.named("test") {
+    java.srcDir("authoring") // Editorial proof and its encoding contract are test-only.
+}
+
 tasks.test {
     useJUnitPlatform()
     workingDir(layout.buildDirectory.dir("unit-work"))
     doFirst { workingDir.mkdirs() }
 }
-tasks.named<Jar>("jar") { finalizedBy("reobfJar") }
-val stageRuntimeJar by tasks.registering(Copy::class) {
+tasks.named<Jar>("jar") {
+    destinationDirectory.set(layout.buildDirectory.dir("plainJar"))
+    finalizedBy("reobfJar")
+}
+val stageRuntimeJar by tasks.registering(DefaultTask::class) {
     dependsOn("reobfJar")
-    from(layout.buildDirectory.file("reobfJar/output.jar"))
-    into(layout.buildDirectory.dir("libs"))
-    rename { "unsolicited-advice-${project.version}.jar" }
+    val producer = layout.buildDirectory.file("reobfJar/output.jar")
+    val staged = layout.buildDirectory.file("libs/unsolicited-advice-${project.version}.jar")
+    inputs.file(producer)
+    outputs.file(staged)
+    doLast {
+        val target = staged.get().asFile.toPath()
+        Files.createDirectories(target.parent)
+        val temporary = Files.createTempFile(target.parent, ".stage-runtime-", ".jar")
+        try {
+            Files.copy(producer.get().asFile.toPath(), temporary, REPLACE_EXISTING)
+            Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }
 }
 tasks.assemble { dependsOn(stageRuntimeJar) }
 tasks.register("verifyFast") { dependsOn("check") }

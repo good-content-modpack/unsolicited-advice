@@ -16,12 +16,17 @@ import java.util.*;
 
 public final class Visits {
     private static final Map<UUID,Customer> online = new HashMap<>();
+    private static final Set<UUID> failedLoads = new HashSet<>();
     private static final net.minecraft.resources.ResourceLocation KEY = Advice.id("mail");
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || p instanceof FakePlayer || !Advice.ENABLED.get()) return;
+        if (e.getEntity() instanceof ServerPlayer p && Advice.ENABLED.get()) loadOnce(p);
+    }
+    private static void loadOnce(ServerPlayer p) {
+        if (p instanceof FakePlayer || online.containsKey(p.getUUID()) || failedLoads.contains(p.getUUID())) return;
         try {
             online.put(p.getUUID(), new Customer(LineagePlayerDataApi.read(p.server, KEY, p.getUUID())));
         } catch (IOException | RuntimeException ex) {
+            failedLoads.add(p.getUUID());
             LogUtils.getLogger().error("Cannot read correspondence; skipping visits this session", ex);
         }
     }
@@ -35,24 +40,30 @@ public final class Visits {
         }
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {
-        if (e.getEntity() instanceof ServerPlayer p) save(p,online.remove(p.getUUID()));
+        if (e.getEntity() instanceof ServerPlayer p) {
+            save(p,online.remove(p.getUUID()));
+            failedLoads.remove(p.getUUID());
+        }
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent e) { online.clear(); }
+    @SubscribeEvent public static void stopped(ServerStoppedEvent e) { online.clear(); failedLoads.clear(); }
     @SubscribeEvent public static void moved(PlayerEvent.PlayerChangedDimensionEvent e) {
         var c = online.get(e.getEntity().getUUID());
-        if (c != null) c.pending = null;
+        if (c != null) {
+            c.pending = null;
+            c.boxClick = -1;
+        }
     }
     static Customer customer(ServerPlayer p) {
         return (!Advice.ENABLED.get() || p.isCreative() || p.isSpectator()) ? null : online.get(p.getUUID());
     }
-    static void pitch(ServerPlayer p, Circular ad) { pitch(p,ad,0); }
-    static void pitch(ServerPlayer p, Circular ad, int boxes) {
+    static boolean pitch(ServerPlayer p, Circular ad) { return pitch(p,ad,0); }
+    static boolean pitch(ServerPlayer p, Circular ad, int boxes) {
         var c = customer(p);
-        if (c == null) return;
-        // A burning copy is stronger evidence than the initial toss into the fire.
-        if (ad==Circular.BURN && c.pending==Circular.TOSS) c.pending=null;
-        if (!c.eligible(ad,System.currentTimeMillis()) || Exclusions.get(p.serverLevel()).covers(p.blockPosition())) return;
+        if (c == null) return false;
+        // Customer admits BURN as a possible replacement without dropping a valid TOSS on rejection.
+        if (!c.eligible(ad,System.currentTimeMillis()) || Exclusions.get(p.serverLevel()).covers(p.blockPosition())) return false;
         c.book(ad,boxes,400+p.getRandom().nextInt(1401));
+        return true;
     }
     static boolean safe(ServerPlayer p, Customer c) {
         var body=RevivalManager.snapshot(p);
@@ -67,19 +78,20 @@ public final class Visits {
             && p.serverLevel().getEntities(p,p.getBoundingBox().inflate(16,8,16), e -> e instanceof Enemy && e.isAlive()).isEmpty();
     }
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent e) {
-        if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p)) return;
+        if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p) || !Advice.ENABLED.get()) return;
+        if (!p.isCreative() && !p.isSpectator()) loadOnce(p);
         var c = customer(p);
         if (c == null || c.failed || !p.isAlive()) return;
         c.active++;
         Incidents.settle(p,c);
         if (c.active-c.lastSave >= Customer.MINUTE*5) save(p,c);
-        if (c.active % 20 != 0 || c.busy) return;
+        if (c.active % 20 != 0) return;
+        UUID expired = c.expireCourier();
+        if (expired != null && p.serverLevel().getEntity(expired) instanceof Runner runner) runner.discard();
+        if (c.busy()) return;
         long now = System.currentTimeMillis();
-        if (c.history.contains("Until") && !c.suspended(now) && c.active>=c.quiet) {
-            c.history.remove("Until");
-            pitch(p,Circular.BACK);
-            save(p,c);
-        }
+        // A blocked or aborted visit must leave the return notice pending until actual delivery.
+        if (c.history.contains("Until") && !c.suspended(now) && c.active>=c.quiet) pitch(p,Circular.BACK);
         if (c.pending == null) return;
         var level = p.serverLevel();
         if (c.active > c.deadline || c.suspended(now) || Exclusions.get(level).covers(p.blockPosition())) {

@@ -13,7 +13,7 @@ Set `starterClipboard = false` in `serverconfig/unsolicited_advice-server.toml` 
 From this checkout, supply `BC_CUSTOM_MOD_JAR_DIR` pointing at the matching provider jars (or build the sibling providers in `build.gradle.kts`), then `./gradlew verifyFast stageRuntimeJar`. Use only `build/libs/unsolicited-advice-0.1.0.jar` for a future approved deployment. `authoring/art.py` regenerates the sprites with Pillow. Print the text and advertiser colours without launching Minecraft:
 
 ```sh
-javac -d build/proof src/main/java/com/goodcontent/advice/Circular.java authoring/Proof.java
+javac -encoding UTF-8 -d build/proof src/main/java/com/goodcontent/advice/Circular.java authoring/Proof.java
 java -cp build/proof com.goodcontent.advice.Proof > build/proof.html
 ```
 

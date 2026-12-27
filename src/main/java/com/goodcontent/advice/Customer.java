@@ -10,7 +10,8 @@ final class Customer {
     final CompoundTag history;
     private final EnumMap<Circular,Deque<Long>> counts = new EnumMap<>(Circular.class);
     private final Deque<Opening> searches = new ArrayDeque<>();
-    private record Opening(long time, long location) {}
+    private record Site(String dimension, long position) {}
+    private record Opening(long time, Site location) {}
     long active, due, quiet, deadline, retry, combatUntil;
     Circular pending;
     int detail, meals;
@@ -19,7 +20,9 @@ final class Customer {
     int reopens, tools, frame = -1;
     long triedBed = -1, boxClick = -1, traderClick = -1, boxPos;
     String lastTool = "";
-    boolean busy, failed;
+    private UUID courier;
+    private long courierExpires;
+    boolean failed;
     long lastSave;
 
     Customer(CompoundTag history) {
@@ -36,8 +39,24 @@ final class Customer {
     }
     boolean suspended(long now) { return now < history.getLong("Until"); }
     boolean eligible(Circular e, long now) {
-        return !failed && !busy && pending == null && active >= quiet && !suspended(now)
+        boolean mayBook = pending == null || (e == Circular.BURN && pending == Circular.TOSS);
+        return !failed && !busy() && mayBook && active >= quiet && !suspended(now)
             && active >= history.getLong(e.id()) && !history.getBoolean("learned_" + e.id());
+    }
+    boolean busy() { return courier != null; }
+    boolean ownsCourier(UUID id) { return id.equals(courier); }
+    void startCourier(UUID id) {
+        courier = id;
+        courierExpires = active + 500;
+    }
+    UUID expireCourier() {
+        if (courier == null || active <= courierExpires) return null;
+        UUID expired = courier;
+        courier = null;
+        return expired;
+    }
+    void removeCourier(UUID id) {
+        if (ownsCourier(id)) courier = null;
     }
     void learned(Circular e) {
         history.putBoolean("learned_" + e.id(), true);
@@ -52,11 +71,11 @@ final class Customer {
         times.clear();
         return true;
     }
-    int opened(long pos) {
+    int opened(String dimension, long pos) {
         while (!searches.isEmpty() && active-searches.getFirst().time > 1800) searches.removeFirst();
         if (searches.size() == 64) searches.removeFirst();
-        searches.addLast(new Opening(active,pos));
-        int distinct = (int)searches.stream().mapToLong(Opening::location).distinct().count();
+        searches.addLast(new Opening(active,new Site(dimension,pos)));
+        int distinct = (int)searches.stream().map(Opening::location).distinct().count();
         if (distinct < 10 || searches.size() < distinct+2) return 0;
         searches.clear();
         return distinct;
@@ -70,6 +89,7 @@ final class Customer {
     }
     void sent(Circular edition) {
         pending = null;
+        if (edition == Circular.BACK) history.remove("Until");
         boolean sequel = edition == Circular.FALL && detail<2;
         if (edition == Circular.FALL) history.putInt("StairLetters",sequel ? detail+1 : 0);
         history.putLong(edition.id(), sequel ? quiet : active + 360L*MINUTE);

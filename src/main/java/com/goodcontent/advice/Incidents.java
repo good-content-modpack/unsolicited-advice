@@ -138,7 +138,8 @@ public final class Incidents {
             else {
                 learned(p,DIRTY);
                 CuriosApi.getCuriosInventory(p).resolve().flatMap(h -> h.getStacksHandler("water")).ifPresent(slot -> {
-                    if (slot.getStacks().getSlots()>0 && slot.getStacks().getStackInSlot(0).isEmpty()) repeat(p,MANUAL,3,1200,20);
+                    if (slot.getStacks().getSlots() == 0) return;
+                    if (slot.getStacks().getStackInSlot(0).isEmpty()) repeat(p,MANUAL,3,1200,20);
                     else learned(p,MANUAL);
                 });
             }
@@ -147,8 +148,7 @@ public final class Incidents {
             c.lastMeal=item;
             if (item.equals("heat_pipes:spoiled_meat") || item.equals("heat_pipes:spoiled_produce")
                     || FoodThermalService.INSTANCE.stage(stack).ordinal()>=FoodThermalService.Stage.SPOILED.ordinal()) pitch(p,SPOILED);
-            else if (c.meals>=5) pitch(p,MENU);
-            else outcome(p,"eat:",item);
+            else if (c.meals < 5 || !pitch(p,MENU)) outcome(p,"eat:",item);
         }
     }
     private static void learned(ServerPlayer p,Circular ad) {
@@ -166,12 +166,23 @@ public final class Incidents {
             var c=customer(p);
             if (c==null) return;
             for (int i=0;i<e.getInventory().getContainerSize();i++) {
-                if (e.getInventory().getItem(i).is(result.getItem())) { learned(p,REPLACE); return; }
+                var input = e.getInventory().getItem(i);
+                if (input.is(result.getItem())) {
+                    if (changedToolMaterials(input.getTag(), result.getTag())) learned(p,REPLACE);
+                    return; // Repair alone is not a part replacement or repeated tool crafting.
+                }
             }
             if (!id(result).equals(c.lastTool)) { c.lastTool=id(result); c.tools=0; }
             if (++c.tools>=3) pitch(p,REPLACE);
         }
     }
+    static boolean changedToolMaterials(net.minecraft.nbt.CompoundTag before, net.minecraft.nbt.CompoundTag after) {
+        if (before == null || after == null) return false;
+        var original = before.getList("tic_materials", net.minecraft.nbt.Tag.TAG_STRING);
+        var replacement = after.getList("tic_materials", net.minecraft.nbt.Tag.TAG_STRING);
+        return !original.isEmpty() && original.size() == replacement.size() && !original.equals(replacement);
+    }
+
     @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true) public static void clicked(PlayerInteractEvent.RightClickBlock e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         var c=customer(p);
@@ -202,7 +213,7 @@ public final class Incidents {
         if (c==null) return;
         if (e.getContainer() instanceof MerchantMenu && c.traderClick==c.active && ++c.reopens>=4) pitch(p,TRADE);
         if (c.active==c.boxClick && c.eligible(ONION,System.currentTimeMillis())) {
-            int boxes=c.opened(c.boxPos);
+            int boxes=c.opened(p.level().dimension().location().toString(), c.boxPos);
             c.boxClick=-1;
             if (boxes>0) pitch(p,ONION,boxes);
         }

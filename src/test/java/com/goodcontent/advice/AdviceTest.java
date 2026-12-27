@@ -51,12 +51,57 @@ class AdviceTest {
     }
     @Test void searchRequiresDistinctLocationsAndRevisitsInsideTheWindow() {
         Customer c=ready();
-        for(int i=0;i<100;i++) assertEquals(0,c.opened(42));
+        for(int i=0;i<100;i++) assertEquals(0,c.opened("minecraft:overworld",42));
         c.active+=1801;
-        for(int i=0;i<14;i++) assertEquals(0,c.opened(i));
-        assertEquals(0,c.opened(12));
-        assertEquals(14,c.opened(5));
-        assertEquals(0,c.opened(5));
+        for(int i=0;i<14;i++) assertEquals(0,c.opened("minecraft:overworld",i));
+        assertEquals(0,c.opened("minecraft:overworld",12));
+        assertEquals(14,c.opened("minecraft:overworld",5));
+        assertEquals(0,c.opened("minecraft:overworld",5));
+    }
+    @Test void equalCoordinatesInDifferentDimensionsAreDistinctStorageVisits() {
+        Customer c = ready();
+        for (int i = 0; i < 5; i++) {
+            assertEquals(0, c.opened("minecraft:overworld", i));
+            assertEquals(0, c.opened("minecraft:the_nether", i));
+        }
+        assertEquals(0, c.opened("minecraft:overworld", 0));
+        assertEquals(10, c.opened("minecraft:the_nether", 0));
+    }
+    @Test void inactiveCourierExpiresAndCannotReleaseItsReplacement() {
+        var c = ready();
+        var oldCourier = UUID.randomUUID();
+        var newCourier = UUID.randomUUID();
+        c.startCourier(oldCourier);
+        c.active += 500;
+        assertNull(c.expireCourier());
+        assertTrue(c.busy());
+        c.active++;
+        assertEquals(oldCourier, c.expireCourier());
+        assertFalse(c.busy());
+        c.startCourier(newCourier);
+        c.removeCourier(oldCourier);
+        assertTrue(c.ownsCourier(newCourier));
+        c.removeCourier(newCourier);
+        assertFalse(c.busy());
+    }
+    @Test void ineligibleBurnDoesNotEraseTossAndReturnNoticeSurvivesAnUnsentBooking() {
+        var c = ready();
+        c.book(TOSS, 0, 400);
+        c.history.putLong(BURN.id(), c.active + 1);
+        assertFalse(c.eligible(BURN, 0));
+        assertSame(TOSS, c.pending);
+        c.active++;
+        assertTrue(c.eligible(BURN, 0));
+        c.book(BURN, 0, 400);
+        assertSame(BURN, c.pending);
+        c.pending = null;
+        c.history.putLong("Until", 42);
+        c.book(BACK, 0, 400);
+        var reloaded = new Customer(c.snapshot());
+        assertTrue(reloaded.history.contains("Until"));
+        assertTrue(reloaded.eligible(BACK, 42));
+        reloaded.sent(BACK);
+        assertFalse(reloaded.history.contains("Until"));
     }
     @Test void incidentsDoNotDoubleCountDamageTicksOrStaleMistakes() {
         Customer c=ready();
@@ -89,7 +134,8 @@ class AdviceTest {
         next.book(ONION,12,500);
         assertEquals(STRIKE,next.killed(2));
         assertNull(next.pending);
-        assertFalse(new Customer(next.snapshot()).eligible(FALL,86_400_001L));
+        next = new Customer(next.snapshot());
+        assertFalse(next.eligible(FALL,86_400_001L));
         assertTrue(next.eligible(FALL,86_400_002L));
         assertTrue(ready().eligible(FALL,2));
         assertEquals(REPLACEMENT,next.killed(86_400_003L));
@@ -122,6 +168,8 @@ class AdviceTest {
         assertFalse(zones.covers(first.east(65)));
         zones.change(second,true);
         zones=Exclusions.load(zones.save(new CompoundTag()));
+        assertTrue(zones.covers(first.west(1)));
+        assertTrue(zones.covers(second.east(1)));
         zones.change(first,false);
         assertTrue(zones.covers(first.east(64)));
         zones.change(second,false);

@@ -22,6 +22,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class StarterClipboard {
     private static final ResourceLocation KEY = Advice.id("starter_clipboard");
     private static final String PENDING = KEY + "_pending";
+    private static final String RETRY_AT = KEY + "_retry_at";
+    private static final long RETRY_DELAY_MILLIS = 60_000L;
 
     // Kits can clear the inventory. Wait for Scout to commit the start, then release the player.
     @SubscribeEvent public static void ready(PlayerStartFinalizedEvent event) {
@@ -40,8 +42,9 @@ public final class StarterClipboard {
         var persisted = data.getCompound(Player.PERSISTED_NBT_TAG);
         byte state = persisted.getByte(PENDING);
         if (state == 0 || !Advice.STARTER_CLIPBOARD.get()) return;
-        // Back off to once per minute on storage failures. Don't flood the log.
-        if (state == 2 && player.tickCount % 1200 != 0) return;
+        // Backoff follows the persisted grant, not the age of the current player entity.
+        long now = System.currentTimeMillis();
+        if (state == 2 && !retryDue(now, persisted.getLong(RETRY_AT))) return;
         int slot = player.getInventory().getFreeSlot();
         if (slot < 0) return; // Never replace kit contents or drop paperwork into the world.
         try {
@@ -56,10 +59,17 @@ public final class StarterClipboard {
                 player.inventoryMenu.broadcastChanges();
             }
             persisted.remove(PENDING);
+            persisted.remove(RETRY_AT);
         } catch (IOException | RuntimeException ex) {
             persisted.putByte(PENDING, (byte) 2);
+            persisted.putLong(RETRY_AT, now + RETRY_DELAY_MILLIS);
             if (state != 2) LogUtils.getLogger().error("Cannot issue starter clipboard to {}; deferring", player.getUUID(), ex);
         }
+    }
+
+    static boolean retryDue(long now, long retryAt) {
+        // No old timestamp, elapsed backoff, or a clock reset far beyond the scheduled window.
+        return retryAt <= now || retryAt - now > RETRY_DELAY_MILLIS;
     }
 
     private static ItemStack writtenClipboard() throws IOException {
