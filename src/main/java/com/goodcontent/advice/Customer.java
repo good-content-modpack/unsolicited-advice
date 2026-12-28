@@ -17,8 +17,18 @@ final class Customer {
     int detail, meals;
     String lastMeal = "";
     UUID merchant;
-    int reopens, tools, frame = -1;
-    long triedBed = -1, boxClick = -1, traderClick = -1, boxPos;
+    int reopens, tools;
+    long triedBed = -1, previousTrade = -1;
+    Incidents.TradeClick tradeClick;
+    Incidents.BoxClick boxClick;
+    Incidents.FrameClick frameClick;
+
+    void clearInteractionEvidence() {
+        tradeClick = null;
+        boxClick = null;
+        frameClick = null;
+        triedBed = -1;
+    }
     String lastTool = "";
     private UUID courier;
     private long courierExpires;

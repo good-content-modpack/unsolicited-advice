@@ -40,6 +40,8 @@ for x in [9,13]:
 rect(24,0,8,6,'#9a5541'); rect(26,2,2,3,'#cd8660')
 rect(32,0,32,10,red); rect(32,8,32,1,shade); rect(32,9,32,1,navy); rect(43,6,2,3,gold)
 rect(0,22,16,20,navy); rect(0,37,16,5,'#432735'); rect(16,20,28,18,trim)
+# Mirrored 4×8×4 sleeve cuboids share (44,22); the crossed-arm strip below is separate.
+rect(44,22,16,12,trim); rect(44,31,16,2,navy); rect(44,33,16,1,gold)
 rect(0,44,32,20,navy); rect(0,61,32,2,trim); rect(8,50,8,10,trim)
 rect(10,50,4,10,gold); rect(11,50,2,10,navy); rect(0,58,32,1,'#7a4831')
 for y in [52,55,58]: rect(11,y,1,1,gold)

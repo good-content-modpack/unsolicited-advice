@@ -50,7 +50,7 @@ public final class Visits {
         var c = online.get(e.getEntity().getUUID());
         if (c != null) {
             c.pending = null;
-            c.boxClick = -1;
+            c.clearInteractionEvidence();
         }
     }
     static Customer customer(ServerPlayer p) {

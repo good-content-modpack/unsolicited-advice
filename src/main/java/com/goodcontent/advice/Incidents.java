@@ -9,6 +9,9 @@ import com.goodcontent.oredeposits.api.event.DepositSurveyEvent;
 import com.goodcontent.partaffixes.api.event.RuinousFluxEvent;
 import com.goodcontent.timedexpeditions.api.event.FontAggregateReturnEvent;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.*;
@@ -16,7 +19,10 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.npc.WanderingTrader;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.alchemy.*;
 import net.minecraft.world.level.block.Block;
@@ -92,6 +98,7 @@ public final class Incidents {
             boolean same = !cause.isEmpty() && cause.equals(c.history.getString("LastMob"));
             c.history.putString("LastMob",cause);
             c.pending = null;
+            c.clearInteractionEvidence();
             pitch(p,same ? NEMESIS : DEATH);
             save(p,c);
         }
@@ -183,40 +190,78 @@ public final class Incidents {
         return !original.isEmpty() && original.size() == replacement.size() && !original.equals(replacement);
     }
 
+    record TradeClick(long tick, WanderingTrader trader) {}
+    record BoxClick(long tick, BlockEntity storage) {}
+    record FrameClick(ItemFrame frame, InteractionHand hand, ItemStack before) {}
+
+    @SubscribeEvent public static void attemptedSleep(PlayerSleepInBedEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p && e.getPos() != null) {
+            var c = customer(p);
+            if (c != null) c.triedBed = c.active;
+        }
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true) public static void clicked(PlayerInteractEvent.RightClickBlock e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         var c=customer(p);
         if (c==null) return;
+        c.boxClick = null;
         var state=p.level().getBlockState(e.getPos());
-        if (e.isCanceled() && e.getCancellationResult().consumesAction() && e.getItemStack().is(Items.FLINT) && state.is(ROCK))
-            repeat(p,FLINT,4,120,1);
-        if (state.is(BlockTags.BEDS)) c.triedBed=c.active;
+        if (e.isCanceled()) {
+            if (e.getCancellationResult().consumesAction() && e.getItemStack().is(Items.FLINT) && state.is(ROCK))
+                repeat(p,FLINT,4,120,1);
+            return;
+        }
+        if (e.getUseBlock() == Event.Result.DENY) return;
+        var blockId = ForgeRegistries.BLOCKS.getKey(state.getBlock());
         if (state.is(net.minecraftforge.common.Tags.Blocks.CHESTS) || state.is(net.minecraft.world.level.block.Blocks.BARREL) ||
-                ForgeRegistries.BLOCKS.getKey(state.getBlock()).getNamespace().equals("sophisticatedstorage")) {
-            c.boxClick=c.active;
-            c.boxPos=e.getPos().asLong();
+                (blockId != null && blockId.getNamespace().equals("sophisticatedstorage"))) {
+            var storage = p.level().getBlockEntity(e.getPos());
+            if (storage != null) c.boxClick = new BoxClick(c.active, storage);
         }
     }
-    @SubscribeEvent public static void interact(PlayerInteractEvent.EntityInteract e) {
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void interact(PlayerInteractEvent.EntityInteract e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         var c=customer(p);
         if (c==null) return;
-        if (e.getTarget() instanceof WanderingTrader t) {
-            if (!t.getUUID().equals(c.merchant) || c.active-c.traderClick>1800) { c.merchant=t.getUUID(); c.reopens=0; }
-            c.traderClick=c.active;
-        }
-        if (e.getTarget() instanceof ItemFrame frame && frame.getItem().isEmpty() && e.getItemStack().is(Advice.PAPER.get())) c.frame=frame.getId();
+        if (e.getTarget() instanceof WanderingTrader t) c.tradeClick = new TradeClick(c.active, t);
+        if (e.getTarget() instanceof ItemFrame frame && frame.getItem().isEmpty() && e.getItemStack().is(Advice.PAPER.get()))
+            c.frameClick = new FrameClick(frame, e.getHand(), e.getItemStack().copy());
     }
     @SubscribeEvent public static void opened(PlayerContainerEvent.Open e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         var c=customer(p);
         if (c==null) return;
-        if (e.getContainer() instanceof MerchantMenu && c.traderClick==c.active && ++c.reopens>=4) pitch(p,TRADE);
-        if (c.active==c.boxClick && c.eligible(ONION,System.currentTimeMillis())) {
-            int boxes=c.opened(p.level().dimension().location().toString(), c.boxPos);
-            c.boxClick=-1;
+        var trade = c.tradeClick;
+        var box = c.boxClick;
+        c.tradeClick = null;
+        c.boxClick = null;
+        if (trade != null && trade.tick() == c.active && e.getContainer() instanceof MerchantMenu menu) {
+            var trader = trade.trader();
+            if (trader.getTradingPlayer() == p && menu.getOffers() == trader.getOffers()) {
+                if (!trader.getUUID().equals(c.merchant) || c.active - c.previousTrade > 1800) c.reopens = 0;
+                c.merchant = trader.getUUID();
+                c.previousTrade = c.active;
+                if (++c.reopens >= 4) pitch(p, TRADE);
+            }
+        }
+        if (box != null && box.tick() == c.active && c.eligible(ONION,System.currentTimeMillis())
+                && matchesStorage(e.getContainer(), box.storage())) {
+            int boxes=c.opened(p.level().dimension().location().toString(), box.storage().getBlockPos().asLong());
             if (boxes>0) pitch(p,ONION,boxes);
         }
+    }
+    private static boolean matchesStorage(AbstractContainerMenu menu, BlockEntity storage) {
+        if (menu instanceof ChestMenu chest && storage instanceof Container expected) {
+            var actual = chest.getContainer();
+            return actual == expected || actual instanceof CompoundContainer pair && pair.contains(expected);
+        }
+        // Optional provider, stable native getter. Never infer its backing block from slot types.
+        for (Class<?> type = menu.getClass(); type != null; type = type.getSuperclass()) {
+            if (!type.getName().equals("net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu")) continue;
+            try { return type.getMethod("getStorageBlockEntity").invoke(menu) == storage; }
+            catch (ReflectiveOperationException | LinkageError unavailable) { return false; }
+        }
+        return false;
     }
     @SubscribeEvent public static void pickup(PlayerEvent.ItemPickupEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
@@ -238,12 +283,19 @@ public final class Incidents {
         if (tool.is(TOOLS) && tool.isDamageableItem() && tool.getDamageValue()*10>=tool.getMaxDamage()*9)
             repeat(p,WORN,2,600,200);
     }
+    static boolean displayedFromHand(ItemStack before, ItemStack after, ItemStack framed) {
+        if (framed.isEmpty() || !ItemStack.isSameItemSameTags(before, framed)) return false;
+        return before.getCount() == 1 ? after.isEmpty()
+            : after.getCount() == before.getCount() - 1 && ItemStack.isSameItemSameTags(before, after);
+    }
     // Wait until vanilla has finished the interaction, rather than assuming a click succeeded.
     static void settle(ServerPlayer p, Customer c) {
-        if (c.frame!=-1) {
-            if (p.level().getEntity(c.frame) instanceof ItemFrame frame && frame.getItem().is(Advice.PAPER.get())) pitch(p,DISPLAY);
-            c.frame=-1;
-        }
+        c.tradeClick = null;
+        c.boxClick = null;
+        var click = c.frameClick;
+        c.frameClick = null;
+        if (click != null && !click.frame().isRemoved() && click.frame().level() == p.level()
+                && displayedFromHand(click.before(), p.getItemInHand(click.hand()), click.frame().getItem())) pitch(p, DISPLAY);
         if (c.triedBed>=0 && c.active-c.triedBed>=2) {
             if (!p.isSleeping()) repeat(p,SLEEP,3,300,20);
             c.triedBed=-1;

@@ -113,7 +113,7 @@ enum Circular {
         "Reopening a wandering trader's offers won't change the stock or refill sold-out lines. Try another merchant.",
         "I have put on a different hat in the hope that we can both move on."),
     SLEEP(HOME, "THE MATTRESS IS NOT AT FAULT",
-        "Shelter the bed, check for monsters and remember that everyone who counts towards the sleep vote needs to sleep to skip the night.",
+        "Shelter the bed, check for monsters and check what percentage of players your server requires to sleep to skip the night.",
         "We did send a man to count sheep. He has been asleep for some time."),
 
     MILL(WORKS, "take:minecraft:wheat", 6, "Power", "create:millstone", "THE BREAD HAS BONES IN IT",
@@ -354,5 +354,9 @@ enum Circular {
         return new Copy(heading,body.replace("{boxes}",boxes > 0 ? Integer.toString(boxes) : "several"),footer);
     }
     String stockist() { return dealer == null ? "" : dealer + " Spiritmonger - stock varies"; }
-    String id() { return name().toLowerCase(Locale.ROOT); }
+    private final String editionId = name().toLowerCase(Locale.ROOT);
+    private static final java.util.Map<String, Circular> EDITIONS = java.util.Arrays.stream(values())
+        .collect(java.util.stream.Collectors.toUnmodifiableMap(Circular::id, edition -> edition));
+    String id() { return editionId; }
+    static Circular byId(String id) { return id == null ? FULL : EDITIONS.getOrDefault(id, FULL); }
 }

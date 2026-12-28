@@ -63,6 +63,7 @@ public final class Advice {
         ENTITIES.register(bus);
         bus.addListener((EntityAttributeCreationEvent e) -> e.put(RUNNER.get(), Runner.attributes()));
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, CONFIG);
+        MinecraftForge.EVENT_BUS.addListener(Exclusions::onChunkLoad);
         MinecraftForge.EVENT_BUS.register(Visits.class);
         MinecraftForge.EVENT_BUS.register(Incidents.class);
         MinecraftForge.EVENT_BUS.register(StarterClipboard.class);
@@ -77,9 +78,8 @@ public final class Advice {
     }
 
     static Circular edition(ItemStack stack) {
-        if (stack.hasTag()) for (Circular e : Circular.values())
-            if (e.id().equals(stack.getTag().getString("Edition"))) return e;
-        return Circular.FULL;
+        var tag = stack.getTag();
+        return tag == null ? Circular.FULL : Circular.byId(tag.getString("Edition"));
     }
 
     static final class Leaflet extends Item {

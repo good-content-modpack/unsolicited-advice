@@ -18,6 +18,7 @@ class AdviceTest {
         for (Circular e : Circular.values()) {
             var copy=e.copy(14,0);
             assertTrue(ids.add(e.id()));
+            assertSame(e, Circular.byId(e.id()));
             assertFalse(copy.title().isBlank() || copy.text().isBlank() || copy.close().isBlank());
             assertFalse(copy.text().contains("{"));
             assertTrue(copy.text().length()+copy.close().length()<335,e.id());
@@ -25,6 +26,18 @@ class AdviceTest {
         assertEquals(100,ids.size());
         assertEquals(40,Arrays.stream(Circular.values()).filter(e -> e.signal == null).count());
         assertTrue(ONION.copy(14,0).text().contains("14 different"));
+        assertSame(FULL, Circular.byId(null));
+        assertSame(FULL, Circular.byId(""));
+        assertSame(FULL, Circular.byId("unrecognized"));
+    }
+    @Test void narrationIncludesResolvedFollowUpAndStockist() {
+        var copy = FALL.copy(0, 2);
+        String followUp = Reader.narration(FALL, copy).getString();
+        assertTrue(followUp.contains(copy.title()) && followUp.contains(copy.text()) && followUp.contains(copy.close()));
+        assertNotEquals(Reader.narration(FALL, FALL.copy(0, 0)).getString(), followUp);
+        var stockist = MILL.copy(0, 0);
+        String dealer = Reader.narration(MILL, stockist).getString();
+        assertTrue(dealer.contains(stockist.text()) && dealer.contains(stockist.close()) && dealer.contains(MILL.stockist()));
     }
     @Test void allSixtyUtilityRoutesAreDistinctPersonalAndSuppressible() {
         var routes = new HashSet<String>();
@@ -157,6 +170,29 @@ class AdviceTest {
         assertFalse(c.eligible(FALL,1));
         assertTrue(c.eligible(ONION,1));
     }
+    @Test void reconcilesRestoredAndRemovedNoticesInOnlyTheLoadedChunk() {
+        var chunk = new net.minecraft.world.level.ChunkPos(-5, 8);
+        var stale = new BlockPos(chunk.getMinBlockX(), -60, chunk.getMinBlockZ());
+        var restored = stale.above(200);
+        var other = stale.east(200);
+        var zones = new Exclusions();
+        zones.change(stale, true);
+        zones.change(other, true);
+        zones = Exclusions.load(zones.save(new CompoundTag()));
+        assertTrue(zones.covers(stale));
+        assertFalse(zones.covers(restored));
+        zones.reconcile(chunk, java.util.Set.of(restored));
+        assertFalse(zones.covers(stale));
+        assertTrue(zones.covers(restored));
+        assertTrue(zones.covers(other));
+        zones = Exclusions.load(zones.save(new CompoundTag()));
+        assertTrue(zones.covers(restored));
+        assertTrue(zones.covers(other));
+        assertFalse(zones.isDirty());
+        zones.reconcile(chunk, java.util.Set.of(restored));
+        assertFalse(zones.isDirty(), "consistent chunk reload must not rewrite saved data");
+    }
+
     @Test void signBoundaryOverlapAndReload() {
         var zones=new Exclusions();
         var first=new BlockPos(-1,78,-65);

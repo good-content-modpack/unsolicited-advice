@@ -67,5 +67,12 @@ public final class Reader extends Screen {
         if (ad.dealer != null) paragraph(g,Component.literal(ad.stockist()),94,.9f,INK);
         g.pose().popPose();
     }
+    @Override public Component getNarrationMessage() {
+        return narration(ad, copy);
+    }
+    static Component narration(Circular edition, Circular.Copy copy) {
+        var text = Component.literal(copy.title()).append(". ").append(copy.text()).append(" ").append(copy.close());
+        return edition.dealer == null ? text : text.append(" ").append(edition.stockist());
+    }
     @Override public boolean isPauseScreen() { return false; }
 }

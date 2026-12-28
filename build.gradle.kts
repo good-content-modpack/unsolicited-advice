@@ -20,7 +20,7 @@ val sources = listOf("scout-your-spawn-1.0.0", "create-heat-pipes-and-coolant-lo
 val providerFiles = providers.provider {
     sources.map { name ->
         val base = providersDir ?: "../${name.substringBeforeLast('-')}/build/libs"
-        file("$base/$name.jar").also { require(it.isFile) { "Missing provider: $it" } }
+        file("$base/$name.jar")
     }
 }
 dependencies {
@@ -30,6 +30,13 @@ dependencies {
     compileOnly(fg.deobf("curse.maven:create-328085:7178761"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
 }
+val validateCompileProviders by tasks.registering {
+    doLast {
+        val missing = providerFiles.get().filterNot { it.isFile }
+        require(missing.isEmpty()) { "Missing compile-only providers:\n${missing.joinToString("\n")}" }
+    }
+}
+tasks.named("compileJava") { dependsOn(validateCompileProviders) }
 sourceSets.named("test") {
     java.srcDir("authoring") // Editorial proof and its encoding contract are test-only.
 }
@@ -44,8 +51,10 @@ tasks.named<Jar>("jar") {
     finalizedBy("reobfJar")
 }
 val stageRuntimeJar by tasks.registering(DefaultTask::class) {
-    dependsOn("reobfJar")
-    val producer = layout.buildDirectory.file("reobfJar/output.jar")
+    val reobfuscation = tasks.named<net.minecraftforge.gradle.userdev.tasks.RenameJarInPlace>("reobfJar")
+    dependsOn(reobfuscation)
+    // ForgeGradle rewrites its declared input JAR in place. Do not consume an internal temp archive.
+    val producer = reobfuscation.flatMap { it.input }
     val staged = layout.buildDirectory.file("libs/unsolicited-advice-${project.version}.jar")
     inputs.file(producer)
     outputs.file(staged)
