@@ -13,6 +13,15 @@ class AdviceTest {
         c.active = 20L*Customer.MINUTE;
         return c;
     }
+    @Test void starterPaperworkIsOncePerGenerationNotPerLife() {
+        assertTrue(ActionItems.due(false, 0, 0));
+        assertFalse(ActionItems.due(true, 0, 0));
+        assertTrue(ActionItems.due(true, 0, 1));
+        assertFalse(ActionItems.due(true, 1, 1));
+        assertFalse(ActionItems.due(true, 2, 1));
+        assertTrue(ActionItems.due(true, 1, 4));
+    }
+
     @Test void everyEditionHasCopyAndAStableIdentity() {
         var ids = new HashSet<String>();
         for (Circular e : Circular.values()) {
@@ -47,6 +56,7 @@ class AdviceTest {
             assertTrue(ad.signal.matches("(set|take|smelt|make|eat):[a-z_]+:[a-z0-9_]+"),ad.signal);
             assertTrue(routes.add(ad.signal));
             assertTrue(products.add(ad.product));
+            assertFalse(ad.product.startsWith("exposure:"));
             assertFalse(ad.signal.endsWith(":"+ad.product));
             dealers.merge(ad.dealer,1,Integer::sum);
             var c=ready();

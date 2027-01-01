@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.Random;
 
 final class ActionItems {
+    static boolean due(boolean issued, long lastGeneration, long generation) {
+        return !issued || generation > lastGeneration;
+    }
+
     static List<String> draw(Random random) throws IOException {
         var lines = new ArrayList<>(catalogue());
         Collections.shuffle(lines, random);

@@ -1,5 +1,6 @@
 package com.goodcontent.advice;
 
+import com.goodcontent.lineage.api.LineageApi;
 import com.goodcontent.lineage.api.LineagePlayerDataApi;
 import com.goodcontent.scoutyourspawn.integration.PlayerStartFinalizedEvent;
 import com.mojang.logging.LogUtils;
@@ -49,10 +50,13 @@ public final class StarterClipboard {
         if (slot < 0) return; // Never replace kit contents or drop paperwork into the world.
         try {
             var receipt = LineagePlayerDataApi.read(player.server, KEY, player.getUUID());
-            if (!receipt.getBoolean("Issued")) {
+            long generation = LineageApi.snapshot(player.server).generation();
+            // Pre-generation receipts represent the initial kit. Only a later generation can reissue.
+            if (ActionItems.due(receipt.getBoolean("Issued"), receipt.getLong("Generation"), generation)) {
                 var stack = writtenClipboard();
                 // Fail closed on storage errors. The server thread owns the reserved empty slot.
                 receipt.putBoolean("Issued", true);
+                receipt.putLong("Generation", generation);
                 LineagePlayerDataApi.write(player.server, KEY, player.getUUID(), receipt);
                 player.getInventory().setItem(slot, stack);
                 player.getInventory().setChanged();
